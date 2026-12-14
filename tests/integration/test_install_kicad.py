@@ -28,10 +28,18 @@ _LOG = 'echo "$(basename "$0") $*" >> "$KICAD_BOT_CALLS"\n'
 _STUBS = {
     "sudo": "#!/usr/bin/env bash\n" + _LOG + 'exec "$@"\n',
     "add-apt-repository": "#!/usr/bin/env bash\n" + _LOG + "exit 0\n",
-    "apt-get": "#!/usr/bin/env bash\n" + _LOG + "exit 0\n",
+    # apt-get install "installs" KiCad: kicad-cli answers only after it, as on a bare runner
+    # (or from the start with FAKE_PREINSTALLED=1, as in KiCad's container).
+    "apt-get": "#!/usr/bin/env bash\n"
+    + _LOG
+    + 'case " $* " in *" install "*) touch "$KICAD_BOT_CALLS.installed";; esac\n',
     "dpkg": "#!/usr/bin/env bash\n" + _LOG + 'echo "${FAKE_DPKG_ARCH:-amd64}"\n',
-    "kicad-cli": "#!/usr/bin/env bash\n" + _LOG + 'echo "$FAKE_KICAD_VERSION"\n',
+    "kicad-cli": "#!/usr/bin/env bash\n"
+    + '[ -e "$KICAD_BOT_CALLS.installed" ] || [ -n "${FAKE_PREINSTALLED:-}" ] || exit 127\n'
+    + _LOG
+    + 'echo "$FAKE_KICAD_VERSION"\n',
 }
+APT = "apt-get -o Acquire::Retries=3"
 
 PPA_SOURCE = """Types: deb
 URIs: https://ppa.launchpadcontent.net/kicad/kicad-10.0-releases/ubuntu/
@@ -77,6 +85,7 @@ def run_script(tmp_path: Path, sources_dir: Path):
         env["APT_SOURCES_DIR"] = str(sources_dir)
         env["FAKE_KICAD_VERSION"] = kicad_version
         calls.unlink(missing_ok=True)
+        Path(f"{calls}.installed").unlink(missing_ok=True)
         proc = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True)
         lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
         return Run(proc.returncode, proc.stdout, proc.stderr, lines)
@@ -92,13 +101,13 @@ def test_adds_the_requested_ppa(run_script) -> None:
 
 def test_default_install_is_kicad_without_recommends(run_script) -> None:
     run = run_script("10", kicad_version="10.0.8")
-    assert "apt-get install --yes --no-install-recommends kicad" in run.calls
+    assert f"{APT} install --yes --no-install-recommends kicad" in run.calls
 
 
 def test_extra_arguments_replace_the_default_install(run_script) -> None:
     run = run_script("9", "kicad", "xvfb", kicad_version="9.0.8")
     assert run.returncode == 0, run.stderr
-    assert "apt-get install --yes kicad xvfb" in run.calls
+    assert f"{APT} install --yes kicad xvfb" in run.calls
 
 
 def test_pins_the_ppa_source_to_the_dpkg_architecture(run_script, sources_dir: Path) -> None:
@@ -112,7 +121,7 @@ def test_pins_the_ppa_source_to_the_dpkg_architecture(run_script, sources_dir: P
     assert lines[:2] == ["Types: deb", "Architectures: amd64"]
     # The pin is written before apt reads the indexes.
     pin = next(i for i, line in enumerate(run.calls) if line.startswith("sudo sed "))
-    update = run.calls.index("apt-get update")
+    update = run.calls.index(f"{APT} update")
     assert pin < update
 
 
@@ -170,3 +179,12 @@ def test_reports_the_installed_version(run_script) -> None:
     run = run_script("10", kicad_version="10.0.8")
     assert run.returncode == 0, run.stderr
     assert "install-kicad: KiCad 10.0.8" in run.stdout
+
+
+def test_installed_kicad_of_that_major_is_kept(run_script, monkeypatch) -> None:
+    # KiCad's own container: kicad-cli is there before the script runs.
+    monkeypatch.setenv("FAKE_PREINSTALLED", "1")
+    run = run_script("9", kicad_version="9.0.6")
+    assert run.returncode == 0, run.stderr
+    assert "already installed" in run.stdout
+    assert run.calls == ["kicad-cli version"]
