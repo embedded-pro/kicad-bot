@@ -42,9 +42,31 @@ It wraps battle-tested upstream tooling rather than reinventing it:
 name: kicad-bot
 on:
   push:
-    paths: ["**.kicad_sch", "**.kicad_pcb"]
+    paths:
+      - "**.kicad_sch"
+      - "**.kicad_pcb"
+      - "**.kicad_pro"      # ERC/DRC severities, net classes, exclusions
+      - "**.kicad_dru"      # custom design rules
+      - "**.kicad_sym"      # project symbol libraries
+      - "**.kicad_mod"      # project footprints
+      - "**/sym-lib-table"
+      - "**/fp-lib-table"
+      - "**/kicad-bot.json"
   pull_request:
-    paths: ["**.kicad_sch", "**.kicad_pcb"]
+    paths:
+      - "**.kicad_sch"
+      - "**.kicad_pcb"
+      - "**.kicad_pro"
+      - "**.kicad_dru"
+      - "**.kicad_sym"
+      - "**.kicad_mod"
+      - "**/sym-lib-table"
+      - "**/fp-lib-table"
+      - "**/kicad-bot.json"
+
+permissions:
+  contents: read
+  pull-requests: write      # the PR comment; drop it with pr-comment: "false"
 
 jobs:
   kicad-bot:
@@ -74,8 +96,29 @@ Enabling more capabilities is just more flags:
           DIGIKEY_CLIENT_SECRET: ${{ secrets.DIGIKEY_CLIENT_SECRET }}
 ```
 
-> **Path filters** keep kicad-bot from running on unrelated commits. Restrict the
-> workflow to changes that touch `**.kicad_sch` / `**.kicad_pcb` as shown above.
+> **Path filters** keep kicad-bot from running on unrelated commits. List every
+> file that changes a result, not only `.kicad_sch` and `.kicad_pcb`: a severity
+> or exclusion in `.kicad_pro`, or a rule in `.kicad_dru`, changes ERC/DRC too.
+> Without `pull-requests: write`, the PR comment fails and the run only warns.
+
+**Faster install: KiCad's container.** By default the action installs KiCad
+from the KiCad PPA on every run, retrying network errors. In KiCad's official
+image the install step finds `kicad-cli` of the requested version and installs
+nothing:
+
+```yaml
+jobs:
+  kicad-bot:
+    runs-on: ubuntu-latest
+    container:
+      image: kicad/kicad:9.0      # same major as kicad-version
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: embedded-pro/kicad-bot@v0
+        with:
+          kicad-version: "9"
+```
 
 ## Outputs
 

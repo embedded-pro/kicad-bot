@@ -46,5 +46,5 @@ wx_index="https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-${ubunt
 pip install --only-binary wxPython --find-links "${wx_index}" wxPython
 
 # With wxPython already satisfied, the rest of the stack installs without trying
-# to build it from source.
-pip install kibot kicost kidiff
+# to build it from source. Versions are pinned in kibot-stack.txt.
+pip install --requirement "$(dirname "${BASH_SOURCE[0]}")/kibot-stack.txt"

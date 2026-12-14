@@ -39,7 +39,7 @@ def test_checks_installed_major_version(script_text: str) -> None:
 
 
 def test_pin_comes_before_apt_update(script_text: str) -> None:
-    assert script_text.index("Architectures:") < script_text.index("apt-get update")
+    assert script_text.index("Architectures:") < script_text.index("Acquire::Retries=3 update")
 
 
 def test_action_installs_kicad_through_script() -> None:
