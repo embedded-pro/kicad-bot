@@ -115,8 +115,11 @@ def parse_report(data: dict[str, Any], kind: str) -> CheckReport:
 def parse_report_file(path: str | Path, kind: str) -> CheckReport:
     """Load and parse a kicad-cli JSON report from disk."""
     p = Path(path)
-    with p.open(encoding="utf-8") as fh:
-        data = json.load(fh)
+    try:
+        with p.open(encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise KicadBotError(f"Unreadable {kind} report {p}: {exc}") from exc
     if not isinstance(data, dict):
         raise KicadBotError(f"Unexpected {kind} report shape in {p}")
     return parse_report(data, kind)
@@ -247,6 +250,10 @@ def run(argv: list[str] | None = None) -> int:
     config = cli.load_config(args.config_path, args.project_dir)
     verify_cfg = config.get("verify", {}) if isinstance(config.get("verify"), dict) else {}
     severity = args.drc_severity or verify_cfg.get("drc_severity", "error")
+    if severity not in _THRESHOLD_SETS:  # never weaken the gate silently on a typo
+        raise KicadBotError(
+            f"verify.drc_severity must be one of {', '.join(_THRESHOLD_SETS)}; got {severity!r} in the config."
+        )
     schematic_parity = bool(verify_cfg.get("schematic_parity", True))
     raw_exclusions = verify_cfg.get("exclusions", [])
     if not isinstance(raw_exclusions, list) or not all(isinstance(x, str) for x in raw_exclusions):
@@ -292,9 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     """Console-script entry point: run the capability, mapping errors to codes."""
     try:
         return run(argv)
-    except KicadBotError as exc:
+    except Exception as exc:  # any failure is recorded: a crash must not leave an earlier pass standing
+        if not isinstance(exc, KicadBotError):
+            cli.LOG.exception("verify crashed")
         print(f"error: {exc}", file=sys.stderr)
-        publish_error("verify", str(exc), sys.argv[1:] if argv is None else argv)
+        publish_error("verify", str(exc) or type(exc).__name__, sys.argv[1:] if argv is None else argv)
         return 2
 
 

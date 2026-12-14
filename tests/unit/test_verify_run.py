@@ -113,6 +113,25 @@ class TestVerifyRun:
         summary = _metrics(tmp_path / "out2")["capabilities"]["verify"]["summary"]
         assert summary["excluded_types"] == ["lib_symbol_mismatch"]
 
+    def test_invalid_config_severity_is_an_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        _fake_cli(tmp_path, monkeypatch)
+        proj = _project(tmp_path)
+        (proj / "kicad-bot.json").write_text(json.dumps({"verify": {"drc_severity": "warn"}}))
+        assert _verify(proj, tmp_path / "out") == 2
+        assert "drc_severity" in _metrics(tmp_path / "out")["capabilities"]["verify"]["summary"]["error"]
+
+    def test_truncated_report_is_recorded_as_failed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        script = tmp_path / "fake-kicad-cli"
+        script.write_text(
+            f"#!{sys.executable}\nimport sys\nargv = sys.argv[1:]\n"
+            "open(argv[argv.index('--output') + 1], 'w').write('{\"sheets\": [')\n"
+        )
+        script.chmod(script.stat().st_mode | stat.S_IEXEC)
+        monkeypatch.setenv("KICAD_CLI", str(script))
+        out = tmp_path / "out"
+        assert _verify(_project(tmp_path), out) == 2
+        assert "Unreadable erc report" in _metrics(out)["capabilities"]["verify"]["summary"]["error"]
+
 
 def test_stub_stage_is_recorded_as_failed(tmp_path: Path) -> None:
     out = tmp_path / "out"
