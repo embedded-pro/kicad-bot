@@ -106,7 +106,10 @@ This repo's own CI (`.github/workflows/ci.yml`) runs three jobs you can mark as
 The integration job installs KiCad and runs `tests/integration/`, which verifies
 the clean [`examples/minimal`](examples/minimal/) project passes and the
 deliberately-broken [`examples/drc-violation`](examples/drc-violation/) project
-trips the DRC gate. Locally these tests skip automatically when `kicad-cli` is
+trips the DRC gate, and that [`examples/erc-violation`](examples/erc-violation/)
+(unconnected pins in a sub-sheet) trips the ERC gate. The `self-test` workflow
+also runs the action itself on `erc-violation` and asserts the step fails with
+`passed=false`. Locally these tests skip automatically when `kicad-cli` is
 not installed, so `pytest tests/unit` stays fast and dependency-free.
 
 All workflow actions are pinned to commit SHAs and kept current by Dependabot

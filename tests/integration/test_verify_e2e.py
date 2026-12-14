@@ -99,3 +99,33 @@ def test_console_entry_point_runs(examples_dir: Path, tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr
     assert (out / METRICS_FILENAME).is_file()
+
+
+@pytest.mark.usefixtures("kicad_cli")
+def test_erc_violation_in_a_sub_sheet_fails(examples_dir: Path, tmp_path: Path) -> None:
+    """ERC covers the whole hierarchy: the unconnected R1 sits in a sub-sheet, not the root."""
+    out = tmp_path / "out"
+    rc = _run_verify_inproc(examples_dir / "erc-violation", out, "--no-fail-on-drc")
+
+    assert rc == 1
+    erc = json.loads((out / "erc.json").read_text(encoding="utf-8"))
+    sub = [s for s in erc["sheets"] if s["path"].strip("/") == "sub"]
+    assert sub, f"no sub-sheet in the ERC report: {[s['path'] for s in erc['sheets']]}"
+    assert sum(v["type"] == "pin_not_connected" for v in sub[0]["violations"]) == 2
+
+    gate = load_metrics(out / METRICS_FILENAME)["capabilities"]["verify"]["gates"]["fail-on-erc"]
+    assert gate["passed"] is False
+    assert gate["count"] == 2
+
+
+@pytest.mark.usefixtures("kicad_cli")
+def test_missing_board_fails_the_drc_gate(examples_dir: Path, tmp_path: Path) -> None:
+    """A project with no board: the DRC gate fails unless it is turned off."""
+    out = tmp_path / "out"
+    rc = _run_verify_inproc(examples_dir / "erc-violation", out, "--no-fail-on-erc")
+    assert rc == 1
+    gate = load_metrics(out / METRICS_FILENAME)["capabilities"]["verify"]["gates"]["fail-on-drc"]
+    assert gate["passed"] is False
+    assert "no board" in gate["detail"]
+    rc = _run_verify_inproc(examples_dir / "erc-violation", tmp_path / "out2", "--no-fail-on-erc", "--no-fail-on-drc")
+    assert rc == 0
