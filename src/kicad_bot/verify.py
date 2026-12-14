@@ -17,11 +17,14 @@ from typing import Any
 
 from . import cli
 from .cli import KicadBotError
-from .metrics import CapabilityResult, Gate, update_metrics_file
-from .report import write_reports
+from .metrics import CapabilityResult, Gate
+from .publish import publish, publish_error
 
 #: Severity ordering used to evaluate the ``--drc-severity`` threshold.
 SEVERITY_RANK = {"ignore": 0, "warning": 1, "error": 2}
+
+#: kicad-cli exit codes that mean "the check ran": 0, or 5 (violations found) with ``--exit-code-violations``.
+_KICAD_CLI_OK = {0, 5}
 
 #: Which severities a threshold *gates on*.
 _THRESHOLD_SETS = {
@@ -48,6 +51,7 @@ class CheckReport:
     kind: str  # "erc" | "drc"
     source: str
     violations: list[Violation]
+    sheets: int = 0  # ERC: sheets kicad-cli reported; 0 means ERC checked nothing
 
     def counts_by_severity(self) -> dict[str, int]:
         counts = {"error": 0, "warning": 0, "ignore": 0}
@@ -57,10 +61,13 @@ class CheckReport:
             counts[v.severity] = counts.get(v.severity, 0) + 1
         return counts
 
-    def gated_count(self, severity: str) -> int:
-        """Number of non-excluded violations at or above ``severity``."""
+    def gated_count(self, severity: str, exclude_types: frozenset[str] = frozenset()) -> int:
+        """Number of violations at or above ``severity`` that KiCad did not exclude and whose type is not in
+        ``exclude_types`` (the config's ``verify.exclusions``)."""
         selected = _THRESHOLD_SETS.get(severity, _THRESHOLD_SETS["error"])
-        return sum(1 for v in self.violations if not v.excluded and v.severity in selected)
+        return sum(
+            1 for v in self.violations if not v.excluded and v.severity in selected and v.type not in exclude_types
+        )
 
 
 def _coerce_violation(raw: dict[str, Any], default_severity: str = "error") -> Violation:
@@ -88,9 +95,8 @@ def parse_report(data: dict[str, Any], kind: str) -> CheckReport:
         if isinstance(raw, dict):
             violations.append(_coerce_violation(raw))
 
-    for sheet in data.get("sheets", []) or []:
-        if not isinstance(sheet, dict):
-            continue
+    sheets = [s for s in data.get("sheets", []) or [] if isinstance(s, dict)]
+    for sheet in sheets:
         for raw in sheet.get("violations", []) or []:
             if isinstance(raw, dict):
                 violations.append(_coerce_violation(raw))
@@ -103,17 +109,37 @@ def parse_report(data: dict[str, Any], kind: str) -> CheckReport:
         if isinstance(raw, dict):
             violations.append(_coerce_violation({**raw, "type": raw.get("type", "schematic_parity")}))
 
-    return CheckReport(kind=kind, source=str(data.get("source", "")), violations=violations)
+    return CheckReport(kind=kind, source=str(data.get("source", "")), violations=violations, sheets=len(sheets))
 
 
 def parse_report_file(path: str | Path, kind: str) -> CheckReport:
     """Load and parse a kicad-cli JSON report from disk."""
     p = Path(path)
-    with p.open(encoding="utf-8") as fh:
-        data = json.load(fh)
+    try:
+        with p.open(encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise KicadBotError(f"Unreadable {kind} report {p}: {exc}") from exc
     if not isinstance(data, dict):
         raise KicadBotError(f"Unexpected {kind} report shape in {p}")
     return parse_report(data, kind)
+
+
+def _run_check(kind: str, args: list[str], out_path: Path, cwd: Path) -> CheckReport:
+    """Run one kicad-cli check into ``out_path`` and parse it. The last run's report is removed first, and a
+    non-zero exit is an error: a stale or partial report must never be read as this run's result."""
+    out_path.unlink(missing_ok=True)
+    result = cli.run_command(args, cwd=cwd)
+    label = kind.upper()
+    if result.returncode not in _KICAD_CLI_OK:
+        raise KicadBotError(f"kicad-cli {label} exited {result.returncode}.\n{result.stderr.strip()}")
+    if not out_path.is_file():
+        raise KicadBotError(f"kicad-cli did not produce a {label} report.\n{result.stderr.strip()}")
+    report = parse_report_file(out_path, kind)
+    if kind == "erc" and report.sheets == 0:
+        raise KicadBotError(f"kicad-cli ERC report lists no sheets: ERC checked nothing ({out_path}).")
+    cli.LOG.info("%s: %s", label, report.counts_by_severity())
+    return report
 
 
 def _run_erc(project: cli.Project, out_path: Path, severity: str) -> CheckReport | None:
@@ -130,12 +156,7 @@ def _run_erc(project: cli.Project, out_path: Path, severity: str) -> CheckReport
         "json",
         "--severity-all",
     ]
-    result = cli.run_command(args, cwd=project.directory)
-    if not out_path.is_file():
-        raise KicadBotError(f"kicad-cli did not produce an ERC report.\n{result.stderr.strip()}")
-    report = parse_report_file(out_path, "erc")
-    cli.LOG.info("ERC: %s", report.counts_by_severity())
-    return report
+    return _run_check("erc", args, out_path, project.directory)
 
 
 def _run_drc(project: cli.Project, out_path: Path, severity: str, schematic_parity: bool) -> CheckReport | None:
@@ -154,12 +175,7 @@ def _run_drc(project: cli.Project, out_path: Path, severity: str, schematic_pari
     ]
     if schematic_parity and project.schematic is not None:
         args.append("--schematic-parity")
-    result = cli.run_command(args, cwd=project.directory)
-    if not out_path.is_file():
-        raise KicadBotError(f"kicad-cli did not produce a DRC report.\n{result.stderr.strip()}")
-    report = parse_report_file(out_path, "drc")
-    cli.LOG.info("DRC: %s", report.counts_by_severity())
-    return report
+    return _run_check("drc", args, out_path, project.directory)
 
 
 def build_result(
@@ -169,34 +185,41 @@ def build_result(
     fail_on_erc: bool,
     fail_on_drc: bool,
     severity: str,
+    exclusions: frozenset[str] = frozenset(),
 ) -> CapabilityResult:
     """Evaluate gates and assemble the verify capability result."""
     gates: list[Gate] = []
     summary: dict[str, Any] = {}
 
-    erc_count = erc.gated_count(severity) if erc else 0
-    drc_count = drc.gated_count(severity) if drc else 0
+    erc_count = erc.gated_count(severity, exclusions) if erc else 0
+    drc_count = drc.gated_count(severity, exclusions) if drc else 0
+    if exclusions:
+        summary["excluded_types"] = sorted(exclusions)
 
     summary["erc_violations"] = erc_count if erc else "n/a (no schematic)"
     summary["drc_violations"] = drc_count if drc else "n/a (no board)"
     summary["severity_threshold"] = severity
 
+    # A gate that is on but has nothing to check fails: a check that did not run is not a pass.
+    # A board-only or schematic-only project turns the other gate off (--no-fail-on-erc / --no-fail-on-drc).
     gates.append(
         Gate(
             name="fail-on-erc",
-            enabled=fail_on_erc and erc is not None,
-            passed=not (fail_on_erc and erc is not None and erc_count > 0),
+            enabled=fail_on_erc,
+            passed=not fail_on_erc or (erc is not None and erc_count == 0),
             count=erc_count,
-            detail=f"{erc_count} ERC violation(s) ≥ {severity}" if erc else "no schematic",
+            detail=f"{erc_count} ERC violation(s) ≥ {severity}"
+            if erc
+            else "no schematic found: ERC and schematic parity did not run",
         )
     )
     gates.append(
         Gate(
             name="fail-on-drc",
-            enabled=fail_on_drc and drc is not None,
-            passed=not (fail_on_drc and drc is not None and drc_count > 0),
+            enabled=fail_on_drc,
+            passed=not fail_on_drc or (drc is not None and drc_count == 0),
             count=drc_count,
-            detail=f"{drc_count} DRC violation(s) ≥ {severity}" if drc else "no board",
+            detail=f"{drc_count} DRC violation(s) ≥ {severity}" if drc else "no board found: DRC did not run",
         )
     )
     return CapabilityResult(name="verify", summary=summary, gates=gates)
@@ -213,8 +236,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--drc-severity",
         choices=["error", "warning", "all"],
-        default="error",
-        help="Minimum severity that gates the build (default: error).",
+        default=None,
+        help="Minimum severity that gates ERC and DRC (default: verify.drc_severity in the config, else error).",
     )
     return parser
 
@@ -227,7 +250,15 @@ def run(argv: list[str] | None = None) -> int:
     config = cli.load_config(args.config_path, args.project_dir)
     verify_cfg = config.get("verify", {}) if isinstance(config.get("verify"), dict) else {}
     severity = args.drc_severity or verify_cfg.get("drc_severity", "error")
+    if severity not in _THRESHOLD_SETS:  # never weaken the gate silently on a typo
+        raise KicadBotError(
+            f"verify.drc_severity must be one of {', '.join(_THRESHOLD_SETS)}; got {severity!r} in the config."
+        )
     schematic_parity = bool(verify_cfg.get("schematic_parity", True))
+    raw_exclusions = verify_cfg.get("exclusions", [])
+    if not isinstance(raw_exclusions, list) or not all(isinstance(x, str) for x in raw_exclusions):
+        raise KicadBotError("verify.exclusions in the config must be a list of violation type strings.")
+    exclusions = frozenset(raw_exclusions)
 
     project = cli.discover_project(args.project_dir, args.schematic, args.board)
     if project.schematic is None and project.board is None:
@@ -246,33 +277,19 @@ def run(argv: list[str] | None = None) -> int:
         fail_on_erc=args.fail_on_erc,
         fail_on_drc=args.fail_on_drc,
         severity=severity,
+        exclusions=exclusions,
     )
 
-    metrics_path = update_metrics_file(
+    passed = publish(
         out_dir,
         result,
         project={"name": project.name, "directory": str(project.directory)},
+        pr_comment=args.pr_comment,
+        outputs={
+            "erc-violations": result.summary["erc_violations"],
+            "drc-violations": result.summary["drc_violations"],
+        },
     )
-    from .metrics import load_metrics
-
-    metrics = load_metrics(metrics_path)
-    report_path, comment_path = write_reports(metrics, str(out_dir))
-
-    passed = result.passed
-    cli.set_output("erc-violations", result.summary["erc_violations"])
-    cli.set_output("drc-violations", result.summary["drc_violations"])
-    cli.set_output("report-path", report_path)
-    cli.set_output("metrics-path", str(metrics_path))
-    cli.set_output("passed", "true" if passed else "false")
-    cli.append_step_summary(Path(report_path).read_text(encoding="utf-8"))
-
-    if args.pr_comment:
-        try:
-            from .pr_comment import upsert_pr_comment
-
-            upsert_pr_comment(Path(comment_path).read_text(encoding="utf-8"))
-        except Exception as exc:  # never fail the build on comment errors
-            cli.LOG.warning("PR comment failed (non-fatal): %s", exc)
 
     cli.LOG.info("verify: %s", "PASS" if passed else "FAIL")
     return 0 if passed else 1
@@ -282,8 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     """Console-script entry point: run the capability, mapping errors to codes."""
     try:
         return run(argv)
-    except KicadBotError as exc:
+    except Exception as exc:  # any failure is recorded: a crash must not leave an earlier pass standing
+        if not isinstance(exc, KicadBotError):
+            cli.LOG.exception("verify crashed")
         print(f"error: {exc}", file=sys.stderr)
+        publish_error("verify", str(exc) or type(exc).__name__, sys.argv[1:] if argv is None else argv)
         return 2
 
 
