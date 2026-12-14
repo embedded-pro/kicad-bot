@@ -21,7 +21,7 @@ It wraps battle-tested upstream tooling rather than reinventing it:
 
 | Tool | Used for |
 | ---- | -------- |
-| [`kicad-cli`](https://docs.kicad.org/) (KiCad 8+) | headless ERC/DRC (`--exit-code-violations`, `--schematic-parity`) |
+| [`kicad-cli`](https://docs.kicad.org/) (KiCad 8+) | headless ERC/DRC (JSON reports, `--schematic-parity`; any exit code but 0 or 5 is an error) |
 | [KiBot](https://github.com/INTI-CMNB/KiBot) | fabrication/documentation output generation & orchestration |
 | [KiCost](https://github.com/INTI-CMNB/KiCost) (via KiBot) | distributor-API pricing, availability, lifecycle status |
 | [KiDiff](https://github.com/INTI-CMNB/KiDiff) / KiBot diff | graphical schematic & PCB diffs |

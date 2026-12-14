@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import sys
 
+from .publish import publish_error
+
 
 def main(argv: list[str] | None = None) -> int:
-    print(
-        "kicad-bot-quickstart is not available in this build yet (Phase 5).",
-        file=sys.stderr,
-    )
+    message = "kicad-bot-quickstart is not available in this build yet (Phase 5)."
+    print(message, file=sys.stderr)
+    # Record it, so the metrics, the `passed` output and the PR comment can't read "all passed".
+    publish_error("quickstart", message, sys.argv[1:] if argv is None else argv)
     return 2
 
 

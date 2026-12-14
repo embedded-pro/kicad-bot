@@ -50,8 +50,8 @@ inputs:
     description: "Fail the build on DRC violations."
     default: "true"
   drc-severity:
-    description: "Minimum severity that gates the build (error | warning | all)."
-    default: "error"
+    description: "Minimum severity that gates ERC and DRC (error | warning | all). Empty: verify.drc_severity from kicad-bot.json, else error."
+    default: ""
 
   # --- bom gates ---
   fail-on-eol:
@@ -164,7 +164,8 @@ runs:
         status=0
 
         if [ "${{ inputs.run-verify }}" = "true" ] || [ "${{ inputs.quickstart }}" = "true" ]; then
-          verify=("${common[@]}" --drc-severity "${{ inputs.drc-severity }}")
+          verify=("${common[@]}")
+          [ -n "${{ inputs.drc-severity }}" ] && verify+=(--drc-severity "${{ inputs.drc-severity }}")
           [ "${{ inputs.fail-on-erc }}" = "true" ] || verify+=(--no-fail-on-erc)
           [ "${{ inputs.fail-on-drc }}" = "true" ] || verify+=(--no-fail-on-drc)
           kicad-bot-verify "${verify[@]}" || status=$?

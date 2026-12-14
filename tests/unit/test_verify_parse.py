@@ -59,8 +59,24 @@ def test_build_result_passes_when_gate_disabled(fixtures_dir: Path) -> None:
 
 def test_build_result_handles_missing_board(fixtures_dir: Path) -> None:
     erc = parse_report_file(fixtures_dir / "erc_sample.json", "erc")
-    result = build_result(erc, None, fail_on_erc=True, fail_on_drc=True, severity="error")
+    result = build_result(erc, None, fail_on_erc=False, fail_on_drc=True, severity="error")
     gates = {g.name: g for g in result.gates}
-    # DRC gate is disabled when there is no board to check.
-    assert gates["fail-on-drc"].enabled is False
+    # A DRC gate that is on with no board to check fails: a check that did not run is not a pass.
+    assert gates["fail-on-drc"].enabled is True
+    assert gates["fail-on-drc"].passed is False
+    assert "did not run" in gates["fail-on-drc"].detail
     assert result.summary["drc_violations"] == "n/a (no board)"
+    # A schematic-only project turns the DRC gate off.
+    assert build_result(erc, None, fail_on_erc=False, fail_on_drc=False, severity="error").passed is True
+
+
+def test_build_result_fails_without_schematic(fixtures_dir: Path) -> None:
+    drc = parse_report(json.loads('{"source": "b.kicad_pcb", "violations": []}'), "drc")
+    result = build_result(None, drc, fail_on_erc=True, fail_on_drc=True, severity="error")
+    assert result.passed is False
+    assert build_result(None, drc, fail_on_erc=False, fail_on_drc=True, severity="error").passed is True
+
+
+def test_erc_report_counts_sheets(fixtures_dir: Path) -> None:
+    assert parse_report_file(fixtures_dir / "erc_sample.json", "erc").sheets >= 1
+    assert parse_report({"source": "x", "sheets": []}, "erc").sheets == 0

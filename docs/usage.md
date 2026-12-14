@@ -38,9 +38,9 @@ jobs:
 | `board` | _(auto)_ | Path to the `.kicad_pcb` file. |
 | `kicad-version` | `9` | Major KiCad version to install/use (8 \| 9 \| 10). |
 | `config-path` | `kicad-bot.json` | Path to the config file. |
-| `fail-on-erc` | `true` | Fail on ERC violations. |
-| `fail-on-drc` | `true` | Fail on DRC violations. |
-| `drc-severity` | `error` | Gate severity (`error` \| `warning` \| `all`). |
+| `fail-on-erc` | `true` | Fail on ERC violations. With no schematic found, the gate fails (ERC did not run): set `false` for a board-only project. |
+| `fail-on-drc` | `true` | Fail on DRC violations. With no board found, the gate fails (DRC did not run): set `false` for a schematic-only project. |
+| `drc-severity` | _(empty)_ | Gate severity for ERC and DRC (`error` \| `warning` \| `all`). Empty: `verify.drc_severity` from the config, else `error`. |
 | `fail-on-eol` | `false` | Fail when any part is EOL/NRND/obsolete. |
 | `fail-on-unavailable` | `false` | Fail when any part is out of stock. |
 | `distributors` | `Mouser,Digi-Key` | Comma-separated distributor list. |
@@ -93,7 +93,7 @@ Common flags shared by every command:
 | ---- | ------- | ----------- |
 | `--fail-on-erc` / `--no-fail-on-erc` | on | Gate on ERC violations. |
 | `--fail-on-drc` / `--no-fail-on-drc` | on | Gate on DRC violations. |
-| `--drc-severity` | `error` | Minimum gating severity. |
+| `--drc-severity` | config, else `error` | Minimum gating severity (ERC and DRC). |
 
 Exit codes: `0` pass, `1` a gate tripped, `2` a usage/tooling error.
 
