@@ -20,9 +20,10 @@ def run_scripts(text: str) -> list[tuple[int, str]]:
     lines = text.splitlines()
     out = []
     for i, line in enumerate(lines):
-        m = re.match(r"^(\s*)(?:- )?run:\s*(.*)$", line)
+        m = re.match(r"^(\s*(?:- )?)run:\s*(.*)$", line)
         if not m:
             continue
+        # The body ends at the first line not deeper than the run key (not the dash).
         indent, value = len(m.group(1)), m.group(2)
         if value and value[0] not in "|>":
             out.append((i + 1, value))
@@ -39,6 +40,11 @@ def run_scripts(text: str) -> list[tuple[int, str]]:
 def test_parser_finds_both_forms() -> None:
     text = "steps:\n  - run: echo ${{ inputs.a }}\n  - name: b\n    run: |\n      echo ${{ inputs.b }}\n    env: {}\n"
     assert [s for _, s in run_scripts(text)] == ["echo ${{ inputs.a }}", "      echo ${{ inputs.b }}"]
+
+
+def test_dash_run_block_stops_at_sibling_key() -> None:
+    text = "steps:\n  - run: |\n      echo $A\n    env:\n      A: ${{ inputs.a }}\n"
+    assert [s for _, s in run_scripts(text)] == ["      echo $A"]
 
 
 def test_no_expression_in_any_run_script() -> None:
