@@ -71,7 +71,8 @@ def publish_error(name: str, message: str, argv: list[str] | None) -> None:
     parser = argparse.ArgumentParser(add_help=False)
     cli.add_common_args(parser)
     args, _ = parser.parse_known_args(argv)
+    cli.set_output("passed", "false")  # first: if publishing fails, an earlier stage's "true" must not stand
     try:
         publish(args.output_dir, errored(name, message), pr_comment=args.pr_comment)
-    except Exception as exc:  # pragma: no cover - the original error matters more
+    except Exception as exc:  # the original error matters more
         cli.LOG.warning("Could not record the %s error in the metrics: %s", name, exc)

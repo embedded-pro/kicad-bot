@@ -139,3 +139,18 @@ def test_stub_stage_is_recorded_as_failed(tmp_path: Path) -> None:
     metrics = _metrics(out)
     assert metrics["passed"] is False
     assert metrics["capabilities"]["bom"]["gates"]["error"]["passed"] is False
+
+
+def test_error_sets_passed_false_even_if_publishing_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from kicad_bot import publish
+
+    gh_out = tmp_path / "gh_output"
+    gh_out.write_text("passed=true\n")  # left by an earlier stage
+    monkeypatch.setenv("GITHUB_OUTPUT", str(gh_out))
+
+    def broken(*args: object, **kwargs: object) -> bool:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(publish, "publish", broken)
+    publish.publish_error("bom", "boom", ["--output-dir", str(tmp_path / "out"), "--no-pr-comment"])
+    assert gh_out.read_text().splitlines()[-1] == "passed=false"
