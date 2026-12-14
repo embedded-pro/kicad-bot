@@ -78,3 +78,38 @@ jobs:
           echo "kicad-cli: ${version}"
           case "${version}" in 10.*) ;; *) echo "::error::expected KiCad 10, got ${version}"; exit 1 ;; esac
           test "${{ steps.kb.outputs.passed }}" = "true"
+
+  erc-violation-fails:
+    # Negative self-test: the action must go red on a project with a real ERC
+    # error (in a sub-sheet), and say so in every output a reviewer sees.
+    name: Verify fails (examples/erc-violation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run kicad-bot (expected to fail)
+        id: kb
+        continue-on-error: true
+        uses: ./
+        with:
+          run-verify: "true"
+          project-dir: examples/erc-violation
+          fail-on-erc: "true"
+          fail-on-drc: "false"
+          pr-comment: "false"
+          artifact-name: self-test-erc-violation
+
+      - name: Assert the step failed and every output says so
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.kb.outcome }}
+          PASSED: ${{ steps.kb.outputs.passed }}
+          ERC: ${{ steps.kb.outputs.erc-violations }}
+        run: |
+          set -euo pipefail
+          echo "outcome=${OUTCOME} passed=${PASSED} erc-violations=${ERC}"
+          test "${OUTCOME}" = "failure"
+          test "${PASSED}" = "false"
+          test "${ERC}" = "2"
+          python3 -c "import json,sys; m=json.load(open('kicad-bot-output/kicad_bot_metrics.json')); sys.exit(m['passed'] is not False)"
+          grep -q "FAIL\|❌" kicad-bot-output/pr_comment.md

@@ -33,3 +33,7 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# KiCad per-user local settings and lock files (written when kicad-cli opens a project)
+*.kicad_prl
+*.lck
