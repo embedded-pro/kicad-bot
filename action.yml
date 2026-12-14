@@ -113,21 +113,29 @@ runs:
   using: "composite"
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v7.1.0
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.12"
 
+    # Inputs reach the shell only through env, never pasted into the script:
+    # a crafted value (a branch name, a path) is then data, not code.
     - name: Install kicad-bot
       shell: bash
-      run: pip install "${{ github.action_path }}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: pip install "$ACTION_PATH"
 
     # kicad-cli (always needed for verify; cheap relative to the full stack).
-    # The script also fixes the PPA on Ubuntu 26.04 (amd64v3) runners and fails
-    # unless the installed KiCad is the requested major version.
+    # The script also fixes the PPA on Ubuntu 26.04 (amd64v3) runners, skips the
+    # install when the right KiCad is already there (the kicad/kicad container),
+    # and fails unless the installed KiCad is the requested major version.
     - name: Install kicad-cli
       if: ${{ inputs.run-verify == 'true' || inputs.quickstart == 'true' }}
       shell: bash
-      run: bash "${{ github.action_path }}/scripts/install-kicad.sh" "${{ inputs.kicad-version }}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        KICAD_VERSION: ${{ inputs.kicad-version }}
+      run: bash "$ACTION_PATH/scripts/install-kicad.sh" "$KICAD_VERSION"
 
     # The KiBot stack (BOM/diff/fab) needs the full KiCad + a headless display.
     # The install is delegated to a script so it can be tested in isolation; it
@@ -136,7 +144,10 @@ runs:
     - name: Install KiBot stack
       if: ${{ inputs.run-bom-check == 'true' || inputs.run-diff == 'true' || inputs.run-fab == 'true' }}
       shell: bash
-      run: bash "${{ github.action_path }}/scripts/install-kibot-stack.sh" "${{ inputs.kicad-version }}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        KICAD_VERSION: ${{ inputs.kicad-version }}
+      run: bash "$ACTION_PATH/scripts/install-kibot-stack.sh" "$KICAD_VERSION"
 
     # Full git history is required to resolve the diff baseline ref.
     - name: Fetch baseline history
@@ -149,43 +160,63 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
+        IN_PROJECT_DIR: ${{ inputs.project-dir }}
+        IN_CONFIG_PATH: ${{ inputs.config-path }}
+        IN_OUTPUT_DIR: ${{ inputs.output-dir }}
+        IN_KICAD_VERSION: ${{ inputs.kicad-version }}
+        IN_SCHEMATIC: ${{ inputs.schematic }}
+        IN_BOARD: ${{ inputs.board }}
+        IN_PR_COMMENT: ${{ inputs.pr-comment }}
+        IN_RUN_VERIFY: ${{ inputs.run-verify }}
+        IN_QUICKSTART: ${{ inputs.quickstart }}
+        IN_DRC_SEVERITY: ${{ inputs.drc-severity }}
+        IN_FAIL_ON_ERC: ${{ inputs.fail-on-erc }}
+        IN_FAIL_ON_DRC: ${{ inputs.fail-on-drc }}
+        IN_RUN_BOM_CHECK: ${{ inputs.run-bom-check }}
+        IN_DISTRIBUTORS: ${{ inputs.distributors }}
+        IN_FAIL_ON_EOL: ${{ inputs.fail-on-eol }}
+        IN_FAIL_ON_UNAVAILABLE: ${{ inputs.fail-on-unavailable }}
+        IN_KICOST_CONFIG: ${{ inputs.kicost-config }}
+        IN_RUN_DIFF: ${{ inputs.run-diff }}
+        IN_DIFF_BASELINE_REF: ${{ inputs.diff-baseline-ref }}
+        IN_RUN_FAB: ${{ inputs.run-fab }}
       run: |
         set -uo pipefail
         common=(
-          --project-dir "${{ inputs.project-dir }}"
-          --config-path "${{ inputs.config-path }}"
-          --output-dir "${{ inputs.output-dir }}"
-          --kicad-version "${{ inputs.kicad-version }}"
+          --project-dir "$IN_PROJECT_DIR"
+          --config-path "$IN_CONFIG_PATH"
+          --output-dir "$IN_OUTPUT_DIR"
+          --kicad-version "$IN_KICAD_VERSION"
         )
-        [ -n "${{ inputs.schematic }}" ] && common+=(--schematic "${{ inputs.schematic }}")
-        [ -n "${{ inputs.board }}" ] && common+=(--board "${{ inputs.board }}")
-        [ "${{ inputs.pr-comment }}" = "true" ] || common+=(--no-pr-comment)
+        [ -n "$IN_SCHEMATIC" ] && common+=(--schematic "$IN_SCHEMATIC")
+        [ -n "$IN_BOARD" ] && common+=(--board "$IN_BOARD")
+        [ "$IN_PR_COMMENT" = "true" ] || common+=(--no-pr-comment)
 
         status=0
 
-        if [ "${{ inputs.run-verify }}" = "true" ] || [ "${{ inputs.quickstart }}" = "true" ]; then
+        if [ "$IN_RUN_VERIFY" = "true" ] || [ "$IN_QUICKSTART" = "true" ]; then
           verify=("${common[@]}")
-          [ -n "${{ inputs.drc-severity }}" ] && verify+=(--drc-severity "${{ inputs.drc-severity }}")
-          [ "${{ inputs.fail-on-erc }}" = "true" ] || verify+=(--no-fail-on-erc)
-          [ "${{ inputs.fail-on-drc }}" = "true" ] || verify+=(--no-fail-on-drc)
+          [ -n "$IN_DRC_SEVERITY" ] && verify+=(--drc-severity "$IN_DRC_SEVERITY")
+          [ "$IN_FAIL_ON_ERC" = "true" ] || verify+=(--no-fail-on-erc)
+          [ "$IN_FAIL_ON_DRC" = "true" ] || verify+=(--no-fail-on-drc)
           kicad-bot-verify "${verify[@]}" || status=$?
         fi
 
-        if [ "${{ inputs.run-bom-check }}" = "true" ]; then
-          bom=("${common[@]}" --distributors "${{ inputs.distributors }}")
-          [ "${{ inputs.fail-on-eol }}" = "true" ] && bom+=(--fail-on-eol)
-          [ "${{ inputs.fail-on-unavailable }}" = "true" ] && bom+=(--fail-on-unavailable)
-          [ -n "${{ inputs.kicost-config }}" ] && bom+=(--kicost-config "${{ inputs.kicost-config }}")
+        if [ "$IN_RUN_BOM_CHECK" = "true" ]; then
+          bom=("${common[@]}" --distributors "$IN_DISTRIBUTORS")
+          [ "$IN_FAIL_ON_EOL" = "true" ] && bom+=(--fail-on-eol)
+          [ "$IN_FAIL_ON_UNAVAILABLE" = "true" ] && bom+=(--fail-on-unavailable)
+          [ -n "$IN_KICOST_CONFIG" ] && bom+=(--kicost-config "$IN_KICOST_CONFIG")
           kicad-bot-bom "${bom[@]}" || status=$?
         fi
 
-        if [ "${{ inputs.run-diff }}" = "true" ]; then
+        if [ "$IN_RUN_DIFF" = "true" ]; then
           diff=("${common[@]}")
-          [ -n "${{ inputs.diff-baseline-ref }}" ] && diff+=(--baseline-ref "${{ inputs.diff-baseline-ref }}")
+          [ -n "$IN_DIFF_BASELINE_REF" ] && diff+=(--baseline-ref "$IN_DIFF_BASELINE_REF")
           xvfb-run -a kicad-bot-diff "${diff[@]}" || status=$?
         fi
 
-        if [ "${{ inputs.run-fab }}" = "true" ]; then
+        if [ "$IN_RUN_FAB" = "true" ]; then
           xvfb-run -a kicad-bot-fab "${common[@]}" || status=$?
         fi
 
@@ -193,7 +224,7 @@ runs:
 
     - name: Upload artifact
       if: ${{ always() && inputs.upload-artifact == 'true' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ inputs.output-dir }}

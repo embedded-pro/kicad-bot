@@ -33,22 +33,29 @@ jobs:
 
       - name: Assert outputs exist
         shell: bash
+        env:
+          REPORT_PATH: ${{ steps.kb.outputs.report-path }}
+          ERC: ${{ steps.kb.outputs.erc-violations }}
+          DRC: ${{ steps.kb.outputs.drc-violations }}
+          PASSED: ${{ steps.kb.outputs.passed }}
         run: |
           set -euo pipefail
           test -f kicad-bot-output/report.md
           test -f kicad-bot-output/kicad_bot_metrics.json
           test -f kicad-bot-output/erc.json
           test -f kicad-bot-output/drc.json
-          echo "report-path: ${{ steps.kb.outputs.report-path }}"
-          echo "erc-violations: ${{ steps.kb.outputs.erc-violations }}"
-          echo "drc-violations: ${{ steps.kb.outputs.drc-violations }}"
-          echo "passed: ${{ steps.kb.outputs.passed }}"
+          echo "report-path: ${REPORT_PATH}"
+          echo "erc-violations: ${ERC}"
+          echo "drc-violations: ${DRC}"
+          echo "passed: ${PASSED}"
 
       - name: Assert clean project passed
         shell: bash
+        env:
+          PASSED: ${{ steps.kb.outputs.passed }}
         run: |
           set -euo pipefail
-          test "${{ steps.kb.outputs.passed }}" = "true"
+          test "${PASSED}" = "true"
           grep -q "kicad-bot:report" kicad-bot-output/pr_comment.md
 
   kicad10-verify:
@@ -72,12 +79,46 @@ jobs:
 
       - name: Assert KiCad 10 ran and the project passed
         shell: bash
+        env:
+          PASSED: ${{ steps.kb.outputs.passed }}
         run: |
           set -euo pipefail
           version="$(kicad-cli version)"
           echo "kicad-cli: ${version}"
           case "${version}" in 10.*) ;; *) echo "::error::expected KiCad 10, got ${version}"; exit 1 ;; esac
-          test "${{ steps.kb.outputs.passed }}" = "true"
+          test "${PASSED}" = "true"
+
+  container-verify:
+    # The README's container recipe: in KiCad's own image the install step must
+    # find kicad-cli and install nothing, and verify must still pass.
+    name: Verify (examples/minimal, kicad/kicad container)
+    runs-on: ubuntu-latest
+    container:
+      image: kicad/kicad:9.0
+      options: --user root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run kicad-bot (verify only, in the container)
+        id: kb
+        uses: ./
+        with:
+          run-verify: "true"
+          kicad-version: "9"
+          project-dir: examples/minimal
+          fail-on-drc: "true"
+          fail-on-erc: "true"
+          pr-comment: "false"
+          artifact-name: self-test-minimal-container
+
+      - name: Assert the project passed
+        shell: bash
+        env:
+          PASSED: ${{ steps.kb.outputs.passed }}
+        run: |
+          set -euo pipefail
+          kicad-cli version
+          test "${PASSED}" = "true"
 
   erc-violation-fails:
     # Negative self-test: the action must go red on a project with a real ERC

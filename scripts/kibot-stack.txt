@@ -1,0 +1,7 @@
+# The KiBot stack's Python packages, pinned so a new release can't change a
+# run without a commit here. wxPython is pinned by the prebuilt wheel the
+# install script takes from extras.wxpython.org for the runner's Ubuntu.
+# Bump: check the release notes, run the BOM/diff/fab self-tests, then edit.
+kibot==1.9.1
+kicost==1.1.21
+kidiff==2.6.0

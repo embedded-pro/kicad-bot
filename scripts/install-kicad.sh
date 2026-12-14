@@ -14,6 +14,11 @@
 # workaround for PPAs without variant builds -- and then checks the installed
 # major version, so a wrong KiCad fails here instead of later.
 #
+# With the default arguments, nothing is installed when kicad-cli of that
+# major version is already on PATH: a job running in KiCad's own container
+# (image kicad/kicad:MAJOR.0) skips the PPA and apt entirely.
+# Network steps are retried, so one dropped connection doesn't fail the job.
+#
 # Usage: install-kicad.sh MAJOR [APT_INSTALL_ARGS...]
 #        (default install arguments: --no-install-recommends kicad)
 # APT_SOURCES_DIR overrides /etc/apt/sources.list.d (tests).
@@ -21,14 +26,40 @@ set -euo pipefail
 
 major="${1:?usage: install-kicad.sh MAJOR [APT_INSTALL_ARGS...]}"
 shift
+# MAJOR comes from the action's kicad-version input: digits only, so it can't
+# inject anything into the PPA name or the apt commands.
+if ! [[ "$major" =~ ^[0-9]{1,2}$ ]]; then
+  echo "::error::kicad-version must be a KiCad major version such as 9 or 10, got '${major}'." >&2
+  exit 2
+fi
+default_args=0
 if [ "$#" -eq 0 ]; then
+  default_args=1
   set -- --no-install-recommends kicad
 fi
+
+if [ "$default_args" -eq 1 ] && command -v kicad-cli >/dev/null 2>&1; then
+  present="$(kicad-cli version 2>/dev/null || true)"
+  if [ "${present%%.*}" = "${major}" ]; then
+    echo "install-kicad: KiCad ${present} already installed; nothing to do"
+    exit 0
+  fi
+fi
+
+retry() {
+  local attempt
+  for attempt in 1 2 3; do
+    "$@" && return 0
+    echo "install-kicad: attempt ${attempt} failed: $*" >&2
+    sleep $((attempt * ${INSTALL_KICAD_RETRY_DELAY:-5}))
+  done
+  return 1
+}
 
 ppa="kicad/kicad-${major}.0-releases"
 sources_dir="${APT_SOURCES_DIR:-/etc/apt/sources.list.d}"
 
-sudo add-apt-repository --yes "ppa:${ppa}"
+retry sudo add-apt-repository --yes "ppa:${ppa}"
 
 # Pin the PPA's deb822 source to the dpkg architecture (amd64, arm64, ...).
 # A no-op on releases without architecture variants; legacy .list files
@@ -42,8 +73,8 @@ for file in "${sources_dir}"/*.sources; do
   echo "install-kicad: limited ${file##*/} to ${arch}"
 done
 
-sudo apt-get update
-sudo apt-get install --yes "$@"
+retry sudo apt-get -o Acquire::Retries=3 update
+retry sudo apt-get -o Acquire::Retries=3 install --yes "$@"
 
 installed="$(kicad-cli version)"
 if [ "${installed%%.*}" != "${major}" ]; then

@@ -41,8 +41,15 @@ def test_never_builds_wxpython_from_source(script_text: str) -> None:
 
 def test_wxpython_installed_before_kibot(script_text: str) -> None:
     wx = script_text.index("pip install --only-binary wxPython")
-    kibot = script_text.index("pip install kibot")
+    kibot = script_text.index("kibot-stack.txt")
     assert 0 <= wx < kibot
+
+
+def test_stack_versions_are_pinned() -> None:
+    reqs = (ROOT / "scripts" / "kibot-stack.txt").read_text(encoding="utf-8")
+    pins = dict(line.split("==") for line in reqs.splitlines() if line and not line.startswith("#"))
+    assert set(pins) == {"kibot", "kicost", "kidiff"}
+    assert all(v.strip() for v in pins.values())
 
 
 def test_action_delegates_to_script() -> None:
