@@ -1,5 +1,8 @@
 # Distributor API secrets
 
+> **Planned — not in this release.** The BOM check is not implemented yet;
+> enabling it fails the run. This page describes how its secrets will work.
+
 The BOM check (`run-bom-check`) queries distributor APIs through KiCost for
 pricing, availability, and lifecycle status. Those APIs need credentials. The
 single most important rule:

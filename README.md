@@ -5,36 +5,40 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/kicad-bot.svg)](https://pypi.org/project/kicad-bot/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-**A CI quality gate for KiCad projects** — ERC/DRC verification, BOM availability
-checks, visual diffs, and fabrication-output generation. CI-friendly and
-framework-agnostic.
+**A CI quality gate for KiCad projects** — ERC/DRC verification today; BOM
+availability checks, visual diffs, and fabrication output are planned.
+CI-friendly and framework-agnostic.
 
-kicad-bot runs your KiCad project through automated quality gates on every push
-and pull request, and produces a fabrication/documentation package on release.
-It catches electrical (ERC) and design-rule (DRC) violations before they reach
-`main`, flags BOM parts that have gone end-of-life or out of stock, generates
-visual schematic/PCB diffs for reviewers, and emits a reproducible fab package on
-tag — so the board that ships is always **verified, sourceable, and
-reproducible**.
+kicad-bot runs your KiCad project through ERC and DRC on every push and pull
+request, and catches electrical (ERC) and design-rule (DRC) violations before
+they reach `main`.
+
+> **Status:** only **Verify** (ERC/DRC) is implemented. The BOM check, diff and
+> fabrication stages are placeholders: enabling `run-bom-check`, `run-diff` or
+> `run-fab` makes the run **fail** with "not available in this build yet", so a
+> run never reads "passed" for a check that did not happen.
 
 It wraps battle-tested upstream tooling rather than reinventing it:
 
 | Tool | Used for |
 | ---- | -------- |
 | [`kicad-cli`](https://docs.kicad.org/) (KiCad 8+) | headless ERC/DRC (JSON reports, `--schematic-parity`; any exit code but 0 or 5 is an error) |
-| [KiBot](https://github.com/INTI-CMNB/KiBot) | fabrication/documentation output generation & orchestration |
-| [KiCost](https://github.com/INTI-CMNB/KiCost) (via KiBot) | distributor-API pricing, availability, lifecycle status |
-| [KiDiff](https://github.com/INTI-CMNB/KiDiff) / KiBot diff | graphical schematic & PCB diffs |
+| [KiBot](https://github.com/INTI-CMNB/KiBot) | fabrication/documentation output generation & orchestration _(planned)_ |
+| [KiCost](https://github.com/INTI-CMNB/KiCost) (via KiBot) | distributor-API pricing, availability, lifecycle status _(planned)_ |
+| [KiDiff](https://github.com/INTI-CMNB/KiDiff) / KiBot diff | graphical schematic & PCB diffs _(planned)_ |
 
 ## Capabilities
 
-| Capability | Action flag | CLI entry point | Backed by | Gates |
-| ---------- | ----------- | --------------- | --------- | ----- |
-| **Verify** | `run-verify` | `kicad-bot-verify` | `kicad-cli sch erc` / `pcb drc` | `fail-on-erc`, `fail-on-drc`, `drc-severity` |
-| **BOM check** | `run-bom-check` | `kicad-bot-bom` | KiBot + KiCost | `fail-on-eol`, `fail-on-unavailable` |
-| **Diff** | `run-diff` | `kicad-bot-diff` | KiDiff / KiBot diff | _(non-gating, informational)_ |
-| **Fabrication** | `run-fab` | `kicad-bot-fab` | KiBot outputs | `fail-on-missing-output` |
-| **Quickstart** | `quickstart` | `kicad-bot-quickstart` | auto-detect + run enabled stages | n/a |
+| Capability | Status | Action flag | CLI entry point | Backed by | Gates |
+| ---------- | ------ | ----------- | --------------- | --------- | ----- |
+| **Verify** | available | `run-verify` | `kicad-bot-verify` | `kicad-cli sch erc` / `pcb drc` | `fail-on-erc`, `fail-on-drc`, `drc-severity` |
+| **BOM check** | planned, not in this release | `run-bom-check` | `kicad-bot-bom` | KiBot + KiCost | `fail-on-eol`, `fail-on-unavailable` |
+| **Diff** | planned, not in this release | `run-diff` | `kicad-bot-diff` | KiDiff / KiBot diff | _(non-gating, informational)_ |
+| **Fabrication** | planned, not in this release | `run-fab` | `kicad-bot-fab` | KiBot outputs | `fail-on-missing-output` |
+| **Quickstart** | available | `quickstart` | `kicad-bot-quickstart` | auto-detect + run enabled stages | n/a |
+
+A planned stage fails the run when enabled (exit code 2). Its inputs and gates
+are reserved now so the interface does not change when it ships.
 
 ## Quick start
 
@@ -79,22 +83,8 @@ jobs:
           fail-on-drc: "true"
 ```
 
-Enabling more capabilities is just more flags:
-
-```yaml
-      - uses: embedded-pro/kicad-bot@v0
-        with:
-          run-verify: "true"
-          run-bom-check: "true"
-          run-diff: "true"
-          fail-on-drc: "true"
-          fail-on-eol: "true"
-          distributors: "Mouser,Digi-Key"
-        env:
-          MOUSER_KEY: ${{ secrets.MOUSER_KEY }}
-          DIGIKEY_CLIENT_ID: ${{ secrets.DIGIKEY_CLIENT_ID }}
-          DIGIKEY_CLIENT_SECRET: ${{ secrets.DIGIKEY_CLIENT_SECRET }}
-```
+Do not enable `run-bom-check`, `run-diff` or `run-fab` yet: they are planned
+and fail the run (see [Capabilities](#capabilities)).
 
 > **Path filters** keep kicad-bot from running on unrelated commits. List every
 > file that changes a result, not only `.kicad_sch` and `.kicad_pcb`: a severity
@@ -127,13 +117,13 @@ build artifact:
 
 | File | Purpose |
 | ---- | ------- |
-| `report.md` | Full report: ERC/DRC summary, BOM table, diff thumbnails |
+| `report.md` | Full report: ERC/DRC summary |
 | `pr_comment.md` | Compact PR comment (idempotent marker) |
 | `kicad_bot_metrics.json` | Machine-readable summary (counts, pass/fail per gate) |
 | `erc.json` / `drc.json` | Raw `kicad-cli` JSON reports |
-| `bom.xlsx` | KiCost spreadsheet (cost/availability/lifecycle) — with `run-bom-check` |
-| `diff.pdf` | Schematic/PCB visual diff — with `run-diff` |
-| `fab/` | Gerbers, drill, position, BOM, 3D, schematic PDF — with `run-fab` |
+| `bom.xlsx` | _Planned_ — KiCost spreadsheet (cost/availability/lifecycle), with `run-bom-check` |
+| `diff.pdf` | _Planned_ — schematic/PCB visual diff, with `run-diff` |
+| `fab/` | _Planned_ — Gerbers, drill, position, BOM, 3D, schematic PDF, with `run-fab` |
 
 ## Development & required checks
 
@@ -162,7 +152,7 @@ All workflow actions are pinned to commit SHAs and kept current by Dependabot
 
 - [Usage](docs/usage.md) — every CLI flag and action input/output
 - [Config schema](docs/config-schema.md) — the `kicad-bot.json` reference
-- [Capabilities](docs/capabilities.md) — what verify / bom / diff / fab each do
+- [Capabilities](docs/capabilities.md) — what verify does, and what bom / diff / fab will do
 - [Secrets](docs/secrets.md) — distributor API key handling
 - [Architecture](docs/architecture.md) — internal module layout & data flow
 - [Troubleshooting](docs/troubleshooting.md) — headless, fonts, common errors
@@ -170,10 +160,10 @@ All workflow actions are pinned to commit SHAs and kept current by Dependabot
 ## Scope & limitations
 
 - kicad-bot is a **CI guardrail**, not a substitute for design review or sign-off.
-- BOM availability is a **snapshot** of distributor data at run time, not a
-  guarantee of stock at order time.
-- Visual diffs surface geometric/electrical changes but do not perform semantic
-  net-level reasoning.
+- BOM check, diff and fab are **planned**, not implemented (see the status note
+  above).
+- When the BOM check ships, availability will be a **snapshot** of distributor
+  data at run time, not a guarantee of stock at order time.
 - Git remains unsuitable for merging concurrent board edits; kicad-bot verifies,
   it does not resolve layout conflicts.
 

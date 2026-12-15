@@ -29,9 +29,9 @@ jobs:
 | Input | Default | Description |
 | ----- | ------- | ----------- |
 | `run-verify` | `true` | Run headless ERC/DRC verification. |
-| `run-bom-check` | `false` | Run BOM availability/lifecycle check. |
-| `run-diff` | `false` | Render a visual schematic/PCB diff. |
-| `run-fab` | `false` | Generate the fabrication output package. |
+| `run-bom-check` | `false` | _Planned; fails the run if enabled._ Run BOM availability/lifecycle check. |
+| `run-diff` | `false` | _Planned; fails the run if enabled._ Render a visual schematic/PCB diff. |
+| `run-fab` | `false` | _Planned; fails the run if enabled._ Generate the fabrication output package. |
 | `quickstart` | `false` | Auto-detect the project and run enabled stages. |
 | `project-dir` | `.` | Directory containing the KiCad project. |
 | `schematic` | _(auto)_ | Path to the `.kicad_sch` file. |
@@ -69,9 +69,9 @@ jobs:
 pip install kicad-bot      # plus KiCad 8+ for kicad-cli
 
 kicad-bot-verify --project-dir . --drc-severity error
-kicad-bot-bom    --project-dir . --fail-on-eol
-kicad-bot-diff   --project-dir . --baseline-ref origin/main
-kicad-bot-fab    --project-dir .
+kicad-bot-bom    --project-dir . --fail-on-eol            # planned: exits 2
+kicad-bot-diff   --project-dir . --baseline-ref origin/main  # planned: exits 2
+kicad-bot-fab    --project-dir .                          # planned: exits 2
 kicad-bot-quickstart --project-dir .
 ```
 
@@ -107,9 +107,9 @@ kicad-bot-output/
 ├── pr_comment.md             # compact PR comment (idempotent marker)
 ├── kicad_bot_metrics.json    # machine-readable summary
 ├── erc.json / drc.json       # raw kicad-cli reports
-├── bom.xlsx                  # with run-bom-check
-├── diff.pdf                  # with run-diff
-└── fab/                      # with run-fab
+├── bom.xlsx                  # with run-bom-check (planned)
+├── diff.pdf                  # with run-diff (planned)
+└── fab/                      # with run-fab (planned)
 ```
 
 See [config-schema.md](config-schema.md) for the `kicad-bot.json` reference and
