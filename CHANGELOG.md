@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.6](https://github.com/embedded-pro/kicad-bot/compare/v0.1.5...v0.1.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **action:** pass inputs through env, pin actions and the KiBot stack ([#70](https://github.com/embedded-pro/kicad-bot/issues/70)) ([398231e](https://github.com/embedded-pro/kicad-bot/commit/398231e448368b26185ccc96285a09b60dd76dab))
+* **verify:** never report a pass for a check that did not run ([#68](https://github.com/embedded-pro/kicad-bot/issues/68)) ([32ac1bd](https://github.com/embedded-pro/kicad-bot/commit/32ac1bd24211d9caf9ff755c9eabd87e45f7c51a))
+
+
+### Miscellaneous Chores
+
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.2 ([#67](https://github.com/embedded-pro/kicad-bot/issues/67)) ([777beda](https://github.com/embedded-pro/kicad-bot/commit/777beda5fd50f014fa47b87963feafc05867789d))
+* **deps:** bump softprops/action-gh-release from 3.0.3 to 3.0.4 ([#62](https://github.com/embedded-pro/kicad-bot/issues/62)) ([0acdd50](https://github.com/embedded-pro/kicad-bot/commit/0acdd508a691fa76b1c32930a4e96a75ff5a581d))
+* **deps:** bump softprops/action-gh-release from 3.0.4 to 3.0.5 ([#66](https://github.com/embedded-pro/kicad-bot/issues/66)) ([146fede](https://github.com/embedded-pro/kicad-bot/commit/146fede7dc2fd9c254475fd2bae2cbb4e5b05155))
+* **deps:** bump the codeql-action group with 3 updates ([#61](https://github.com/embedded-pro/kicad-bot/issues/61)) ([a2e2092](https://github.com/embedded-pro/kicad-bot/commit/a2e2092a3d858fb753d9303f3dc8ed244dd72e7d))
+* **deps:** bump the codeql-action group with 3 updates ([#65](https://github.com/embedded-pro/kicad-bot/issues/65)) ([749d835](https://github.com/embedded-pro/kicad-bot/commit/749d83567f2c56aff9aecd62da161bc29170bc15))
+
+
+### Tests
+
+* a hierarchical ERC-violation example and a negative self-test ([#69](https://github.com/embedded-pro/kicad-bot/issues/69)) ([a147e1c](https://github.com/embedded-pro/kicad-bot/commit/a147e1cd142706da720e667e62d9f3b0b66bc731))
+
 ## [0.1.5](https://github.com/embedded-pro/kicad-bot/compare/v0.1.4...v0.1.5) (2026-11-14)
 
 
