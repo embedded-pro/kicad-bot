@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/embedded-pro/kicad-bot/compare/v0.1.6...v0.1.7) (2026-12-15)
+
+
+### Documentation
+
+* mark BOM, diff and fab as planned stages ([#71](https://github.com/embedded-pro/kicad-bot/issues/71)) ([667d6d4](https://github.com/embedded-pro/kicad-bot/commit/667d6d4a7632e843286715725a02b475d5541ce0))
+
 ## [0.1.6](https://github.com/embedded-pro/kicad-bot/compare/v0.1.5...v0.1.6) (2026-12-14)
 
 
