@@ -5,13 +5,13 @@ console script (`kicad-bot-<capability>`) and a `run-<capability>` action toggle
 They share project discovery, config loading, reporting, and metrics, and they
 all merge into a single `kicad_bot_metrics.json` and `report.md` per run.
 
-| Capability | Toggle | CLI | Backed by | Gates |
-| ---------- | ------ | --- | --------- | ----- |
-| Verify | `run-verify` | `kicad-bot-verify` | `kicad-cli` | `fail-on-erc`, `fail-on-drc`, `drc-severity` |
-| BOM check | `run-bom-check` | `kicad-bot-bom` | KiBot + KiCost | `fail-on-eol`, `fail-on-unavailable` |
-| Diff | `run-diff` | `kicad-bot-diff` | KiDiff / KiBot diff | _(non-gating)_ |
-| Fabrication | `run-fab` | `kicad-bot-fab` | KiBot outputs | `fail-on-missing-output` |
-| Quickstart | `quickstart` | `kicad-bot-quickstart` | auto-detect | n/a |
+| Capability | Status | Toggle | CLI | Backed by | Gates |
+| ---------- | ------ | ------ | --- | --------- | ----- |
+| Verify | available | `run-verify` | `kicad-bot-verify` | `kicad-cli` | `fail-on-erc`, `fail-on-drc`, `drc-severity` |
+| BOM check | planned, not in this release | `run-bom-check` | `kicad-bot-bom` | KiBot + KiCost | `fail-on-eol`, `fail-on-unavailable` |
+| Diff | planned, not in this release | `run-diff` | `kicad-bot-diff` | KiDiff / KiBot diff | _(non-gating)_ |
+| Fabrication | planned, not in this release | `run-fab` | `kicad-bot-fab` | KiBot outputs | `fail-on-missing-output` |
+| Quickstart | available | `quickstart` | `kicad-bot-quickstart` | auto-detect | n/a |
 
 ## Verify
 
@@ -26,6 +26,9 @@ required on every PR.
 
 ## BOM check
 
+> **Planned — not in this release.** `kicad-bot-bom` exits 2 and marks the run
+> failed. The text below is the intended design.
+
 Drives KiBot's KiCost integration to fetch distributor pricing, availability,
 and lifecycle status, writes a colour-coded `bom.xlsx`, and applies the
 `fail-on-eol` / `fail-on-unavailable` gates. Distributor API keys come from
@@ -36,12 +39,18 @@ time.
 
 ## Diff
 
+> **Planned — not in this release.** `kicad-bot-diff` exits 2 and marks the run
+> failed. The text below is the intended design.
+
 Resolves a baseline git ref (defaulting to the PR base), renders a graphical
 schematic/PCB diff to `diff.pdf`, and attaches a summary to the PR comment. This
 capability is informational and does not gate the build. Visual diffs surface
 geometric/electrical changes but do not perform semantic net-level reasoning.
 
 ## Fabrication
+
+> **Planned — not in this release.** `kicad-bot-fab` exits 2 and marks the run
+> failed. The text below is the intended design.
 
 Generates the configured KiBot output set (gerbers, drill, position, BOM, 3D,
 schematic PDF), packages it as a zip, and applies `fail-on-missing-output` so a

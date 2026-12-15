@@ -13,9 +13,9 @@ src/kicad_bot/
 ├── cli.py          # shared argparse plumbing, config load, project discovery,
 │                   #   subprocess wrapper, $GITHUB_OUTPUT / step-summary helpers
 ├── verify.py       # kicad-cli ERC/DRC wrapper + gate evaluation   (kicad-bot-verify)
-├── bom.py          # KiBot/KiCost wrapper + lifecycle/stock gates   (kicad-bot-bom)
-├── diff.py         # KiDiff/KiBot diff wrapper                      (kicad-bot-diff)
-├── fab.py          # KiBot fabrication output generation            (kicad-bot-fab)
+├── bom.py          # planned: KiBot/KiCost wrapper; stub, exits 2    (kicad-bot-bom)
+├── diff.py         # planned: KiDiff/KiBot diff; stub, exits 2       (kicad-bot-diff)
+├── fab.py          # planned: KiBot fab outputs; stub, exits 2       (kicad-bot-fab)
 ├── quickstart.py   # project auto-detection + run enabled stages    (kicad-bot-quickstart)
 ├── report.py       # markdown report + PR-comment rendering (pure functions)
 ├── pr_comment.py   # idempotent PR comment via GitHub REST (stdlib only)

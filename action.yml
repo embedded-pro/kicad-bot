@@ -13,13 +13,13 @@ inputs:
     description: "Run headless ERC/DRC verification (kicad-cli)."
     default: "true"
   run-bom-check:
-    description: "Run BOM availability/lifecycle check (KiBot + KiCost)."
+    description: "Planned, not in this release: enabling it fails the run. BOM availability/lifecycle check (KiBot + KiCost)."
     default: "false"
   run-diff:
-    description: "Render a visual schematic/PCB diff against a baseline ref."
+    description: "Planned, not in this release: enabling it fails the run. Visual schematic/PCB diff against a baseline ref."
     default: "false"
   run-fab:
-    description: "Generate the fabrication/documentation output package (KiBot)."
+    description: "Planned, not in this release: enabling it fails the run. Fabrication/documentation output package (KiBot)."
     default: "false"
   quickstart:
     description: "Auto-detect the project and run all enabled stages with zero config."
